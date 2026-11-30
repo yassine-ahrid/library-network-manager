@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Catalogue des médiathèques</title>
+    <style>
+        body { font: 1rem/1.5 system-ui, sans-serif; background: #f7f5ef; color: #1c3029; }
+        main { max-width: 55rem; margin: 3rem auto; padding: 0 1rem; }
+        h1 { font: 2.6rem Georgia, serif; }
+        input, button { padding: .65rem .85rem; font: inherit; }
+        input { max-width: 60vw; }
+        button { background: #204e3d; color: white; border: 1px solid #204e3d; }
+        .results { overflow-x: auto; margin-top: 2rem; }
+        table { width: 100%; border-collapse: collapse; background: #fffdf8; }
+        td, th { padding: .75rem; border-bottom: 1px solid #dedbd2; text-align: left; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Catalogue des médiathèques</h1>
+    <form role="search" method="get" action="{{ path('catalog') }}">
+        <label for="q">Titre</label>
+        <input id="q" name="q" value="{{ term }}">
+        <button>Rechercher</button>
+    </form>
+    {% if copies is empty %}
+        <p>Aucun exemplaire trouvé.</p>
+    {% else %}
+        <div class="results">
+            <table>
+                <thead>
+                    <tr><th>Titre</th><th>Support</th><th>Éditeur</th><th>Site</th><th>Exemplaire</th></tr>
+                </thead>
+                <tbody>
+                    {% for copy in copies %}
+                        <tr><td>{{ copy.title }}</td><td>{{ copy.medium }}</td><td>{{ copy.publisher }}</td><td>{{ copy.branch }}</td><td>{{ copy.barcode }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</main>
+</body>
+</html>
