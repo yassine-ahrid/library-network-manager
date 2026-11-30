@@ -50,4 +50,17 @@ final class CatalogTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
         self::assertStringContainsString('Aucun exemplaire trouvé.', $response->getContent());
     }
+
+    public function testLoadingDemoDataTwiceDoesNotDuplicateCopies(): void
+    {
+        $console = new Application($this->kernel);
+        $seed = new CommandTester($console->find('app:catalog:seed'));
+        $seed->execute([]);
+        $seed->assertCommandIsSuccessful();
+
+        $response = $this->kernel->handle(Request::create('/?q=Tour+du+monde'));
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(1, substr_count($response->getContent(), 'CENTRE-1'));
+        self::assertSame(1, substr_count($response->getContent(), 'PORT-1'));
+    }
 }
