@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Circulation\LoanTerms;
 use App\Entity\Member;
 use App\Entity\MembershipPlan;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -43,6 +44,9 @@ final class MemberAdminController
         }
 
         if ($request->isMethod('POST')) {
+            if ($request->request->getString('action') === 'create-plan') {
+                return $this->createPlan($request, $csrf);
+            }
             return $this->register($request, $csrf);
         }
 
@@ -93,6 +97,24 @@ final class MemberAdminController
         return new Response('', Response::HTTP_SEE_OTHER, self::HEADERS + ['Location' => $request->getBaseUrl() . $request->getPathInfo()]);
     }
 
+    private function createPlan(Request $request, CsrfTokenManagerInterface $csrf): Response
+    {
+        $token = new CsrfToken('create-plan', $request->request->getString('_token'));
+        if (!$csrf->isTokenValid($token)) {
+            return new Response('Formulaire de formule invalide.', Response::HTTP_FORBIDDEN, self::HEADERS);
+        }
+        try {
+            $terms = new LoanTerms($request->request->getInt('loan_limit'), $request->request->getInt('loan_days'));
+            $this->entities->persist(new MembershipPlan($request->request->getString('plan_name'), $terms));
+            $this->entities->flush();
+        } catch (InvalidArgumentException $error) {
+            return new Response($error->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY, self::HEADERS);
+        } catch (UniqueConstraintViolationException) {
+            return new Response('Cette formule existe déjà.', Response::HTTP_CONFLICT, self::HEADERS);
+        }
+        return new Response('', Response::HTTP_SEE_OTHER, self::HEADERS + ['Location' => $request->getBaseUrl() . $request->getPathInfo()]);
+    }
+
     private const TEMPLATE = <<<'TWIG'
         {% extends 'base.html.twig' %}
         {% block title %}Adhérents{% endblock %}
@@ -115,6 +137,14 @@ final class MemberAdminController
         <main lang="fr">
             <p><a href="{{ path('back_office_loans') }}">Prêts en cours</a></p>
             <h1>Adhérents</h1>
+            <form method="post" aria-label="Nouvelle formule d’abonnement">
+                <input type="hidden" name="action" value="create-plan">
+                <input type="hidden" name="_token" value="{{ csrf_token('create-plan') }}">
+                <label>Nom de la formule <input name="plan_name" maxlength="80" required></label>
+                <label>Quota de prêts <input name="loan_limit" type="number" min="1" required></label>
+                <label>Durée en jours <input name="loan_days" type="number" min="1" required></label>
+                <button type="submit">Créer la formule</button>
+            </form>
             <h2>Nouvelle inscription</h2>
             {% if plans %}
                 <form method="post">
