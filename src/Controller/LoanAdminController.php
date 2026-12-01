@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Circulation\LoanService;
 use App\Entity\Loan;
 use Doctrine\ORM\EntityManagerInterface;
+use DomainException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Twig\Environment;
 
 final class LoanAdminController
@@ -25,8 +29,8 @@ final class LoanAdminController
     ) {
     }
 
-    #[Route('/back-office/prets', name: 'back_office_loans', methods: ['GET'])]
-    public function index(Request $request): Response
+    #[Route('/back-office/prets', name: 'back_office_loans', methods: ['GET', 'POST'])]
+    public function index(Request $request, LoanService $loanService, CsrfTokenManagerInterface $csrf): Response
     {
         if ($this->passwordHash === null || $this->passwordHash === '') {
             return new Response('Le back-office n’est pas configuré.', Response::HTTP_SERVICE_UNAVAILABLE, self::HEADERS);
@@ -37,6 +41,19 @@ final class LoanAdminController
             ]);
         }
 
+        if ($request->isMethod('POST')) {
+            $loanId = $request->request->getInt('loan_id');
+            $token = new CsrfToken('return-loan-' . $loanId, $request->request->getString('_token'));
+            if ($loanId < 1 || !$csrf->isTokenValid($token)) {
+                return new Response('Formulaire de retour invalide.', Response::HTTP_FORBIDDEN, self::HEADERS);
+            }
+            try {
+                $loanService->returnLoan($loanId, new \DateTimeImmutable());
+            } catch (DomainException $error) {
+                return new Response($error->getMessage(), Response::HTTP_CONFLICT, self::HEADERS);
+            }
+            return new Response('', Response::HTTP_SEE_OTHER, self::HEADERS + ['Location' => $request->getBaseUrl() . $request->getPathInfo()]);
+        }
         $page = max(1, $request->query->getInt('page', 1));
         if ($page > intdiv(PHP_INT_MAX, self::PAGE_SIZE)) {
             return new Response('Page introuvable.', Response::HTTP_NOT_FOUND, self::HEADERS);
@@ -86,7 +103,7 @@ final class LoanAdminController
             {% if loans %}
                 <div class="results">
                     <table>
-                        <thead><tr><th scope="col">Titre</th><th scope="col">Exemplaire</th><th scope="col">Adhérent</th><th scope="col">Échéance</th></tr></thead>
+                        <thead><tr><th scope="col">Titre</th><th scope="col">Exemplaire</th><th scope="col">Adhérent</th><th scope="col">Échéance</th><th scope="col">Action</th></tr></thead>
                         <tbody>
                             {% for loan in loans %}
                                 <tr>
@@ -94,6 +111,11 @@ final class LoanAdminController
                                     <td>{{ loan.barcode }}</td>
                                     <td>{{ loan.fullName }}</td>
                                     <td><time datetime="{{ loan.dueAt|date('c') }}">{{ loan.dueAt|date('d/m/Y H:i') }}</time></td>
+                                    <td><form method="post">
+                                        <input type="hidden" name="loan_id" value="{{ loan.id }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('return-loan-' ~ loan.id) }}">
+                                        <button type="submit">Enregistrer le retour</button>
+                                    </form></td>
                                 </tr>
                             {% endfor %}
                         </tbody>
