@@ -42,13 +42,25 @@ final class LoanAdminController
         }
 
         if ($request->isMethod('POST')) {
+            $isBorrowing = $request->request->getString('action') === 'borrow';
             $loanId = $request->request->getInt('loan_id');
-            $token = new CsrfToken('return-loan-' . $loanId, $request->request->getString('_token'));
-            if ($loanId < 1 || !$csrf->isTokenValid($token)) {
-                return new Response('Formulaire de retour invalide.', Response::HTTP_FORBIDDEN, self::HEADERS);
+            $tokenId = $isBorrowing ? 'borrow-loan' : 'return-loan-' . $loanId;
+            $token = new CsrfToken($tokenId, $request->request->getString('_token'));
+            if ((!$isBorrowing && $loanId < 1) || !$csrf->isTokenValid($token)) {
+                return new Response('Formulaire de prêt invalide.', Response::HTTP_FORBIDDEN, self::HEADERS);
             }
             try {
-                $loanService->returnLoan($loanId, new \DateTimeImmutable());
+                $now = new \DateTimeImmutable();
+                if ($isBorrowing) {
+                    $connection = $this->entities->getConnection();
+                    $email = strtolower(trim($request->request->getString('member_email')));
+                    $barcode = trim($request->request->getString('copy_barcode'));
+                    $memberId = $connection->fetchOne('SELECT id FROM members WHERE email = ?', [$email]);
+                    $copyId = $connection->fetchOne('SELECT id FROM library_copies WHERE barcode = ?', [$barcode]);
+                    $loanService->borrow((int) $memberId, (int) $copyId, $now);
+                } else {
+                    $loanService->returnLoan($loanId, $now);
+                }
             } catch (DomainException $error) {
                 return new Response($error->getMessage(), Response::HTTP_CONFLICT, self::HEADERS);
             }
@@ -100,6 +112,14 @@ final class LoanAdminController
         <main lang="fr">
             <p><a href="{{ path('catalog') }}">Retour au catalogue</a></p>
             <h1>Prêts en cours</h1>
+            <h2>Ouvrir un prêt</h2>
+            <form method="post">
+                <input type="hidden" name="action" value="borrow">
+                <input type="hidden" name="_token" value="{{ csrf_token('borrow-loan') }}">
+                <label>E-mail de l’adhérent <input type="email" name="member_email" maxlength="254" required></label>
+                <label>Code-barres <input name="copy_barcode" maxlength="30" required></label>
+                <button type="submit">Enregistrer le prêt</button>
+            </form>
             {% if loans %}
                 <div class="results">
                     <table>
